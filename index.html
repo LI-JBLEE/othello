@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>오셀로 (Othello)</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1b5e20">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="오셀로">
+
+<!-- iOS PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="오셀로">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+
+<!-- Favicon -->
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+
+<!-- SEO -->
+<meta name="description" content="AI 대전 & 2인 대전 오셀로 게임">
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    font-family: -apple-system, 'Segoe UI', sans-serif;
+    color: #fff;
+    padding: 10px env(safe-area-inset-right) 10px env(safe-area-inset-left);
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+    margin: 8px 0 3px;
+    letter-spacing: 2px;
+    text-shadow: 0 0 20px rgba(100,200,255,0.6);
+    color: #e0f7ff;
+  }
+
+  .subtitle {
+    font-size: 0.72rem;
+    color: #88aacc;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+
+  /* Score */
+  .scoreboard {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+    width: 100%;
+    max-width: 380px;
+    justify-content: center;
+  }
+
+  .score-card {
+    flex: 1;
+    background: rgba(255,255,255,0.08);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    padding: 7px 10px;
+    text-align: center;
+    transition: all 0.3s;
+    backdrop-filter: blur(6px);
+  }
+
+  .score-card.active {
+    border-color: #4fc3f7;
+    background: rgba(79,195,247,0.15);
+    box-shadow: 0 0 16px rgba(79,195,247,0.4);
+  }
+
+  .score-card .piece-icon {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    margin: 0 auto 4px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  }
+
+  .score-card.black .piece-icon { background: radial-gradient(circle at 35% 35%, #555, #000); }
+  .score-card.white .piece-icon { background: radial-gradient(circle at 35% 35%, #fff, #ccc); }
+
+  .score-card .label { font-size: 0.62rem; color: #aac; letter-spacing: 1px; }
+  .score-card .count { font-size: 1.5rem; font-weight: bold; }
+  .score-card.black .count { color: #ddd; }
+  .score-card.white .count { color: #fff; }
+
+  /* Status */
+  .status-bar {
+    background: rgba(255,255,255,0.08);
+    border-radius: 20px;
+    padding: 6px 18px;
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+    letter-spacing: 0.5px;
+    color: #cce;
+    min-width: 200px;
+    text-align: center;
+    backdrop-filter: blur(4px);
+  }
+
+  /* Board */
+  .board-wrapper {
+    position: relative;
+    width: min(92vw, 380px);
+    height: min(92vw, 380px);
+  }
+
+  #board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: 100%;
+    height: 100%;
+    background: #1b5e20;
+    border: 3px solid #2e7d32;
+    border-radius: 6px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6), inset 0 0 20px rgba(0,0,0,0.3);
+    gap: 1px;
+    padding: 1px;
+  }
+
+  .cell {
+    background: #2e7d32;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s;
+  }
+
+  .cell:active { background: #388e3c; }
+  .cell.hint::after {
+    content: '';
+    position: absolute;
+    width: 30%;
+    height: 30%;
+    border-radius: 50%;
+    background: rgba(255,255,150,0.45);
+    border: 1px solid rgba(255,255,100,0.6);
+    pointer-events: none;
+  }
+
+  .piece {
+    width: 82%; height: 82%;
+    border-radius: 50%;
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .piece.black {
+    background: radial-gradient(circle at 35% 32%, #666, #111 60%);
+    box-shadow: 2px 3px 8px rgba(0,0,0,0.7), inset 0 1px 3px rgba(255,255,255,0.15);
+  }
+
+  .piece.white {
+    background: radial-gradient(circle at 35% 32%, #fff, #bbb 65%);
+    box-shadow: 2px 3px 8px rgba(0,0,0,0.5), inset 0 1px 3px rgba(255,255,255,0.8);
+  }
+
+  .piece.flip { animation: flip 0.35s ease; }
+  @keyframes flip {
+    0%   { transform: scaleX(1); }
+    50%  { transform: scaleX(0); }
+    100% { transform: scaleX(1); }
+  }
+
+  .piece.place { animation: place 0.2s ease; }
+  @keyframes place {
+    0%   { transform: scale(0); opacity: 0; }
+    80%  { transform: scale(1.1); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 24px;
+    font-size: 0.82rem;
+    font-weight: bold;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: all 0.2s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  button:active { transform: scale(0.95); }
+
+  .btn-new  { background: linear-gradient(135deg, #00b894, #00cec9); color: #fff; box-shadow: 0 4px 12px rgba(0,200,180,0.35); }
+  .btn-hint { background: linear-gradient(135deg, #fdcb6e, #e17055); color: #fff; box-shadow: 0 4px 12px rgba(225,112,85,0.35); }
+  .btn-mode { background: linear-gradient(135deg, #6c5ce7, #a29bfe); color: #fff; box-shadow: 0 4px 12px rgba(108,92,231,0.35); }
+
+  .ai-label {
+    font-size: 0.68rem;
+    color: #88aacc;
+    margin-top: 5px;
+    text-align: center;
+  }
+
+  /* Overlay */
+  #overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  #overlay.show { display: flex; }
+
+  .overlay-box {
+    background: linear-gradient(135deg, #1e3a5f, #0d2137);
+    border: 2px solid #4fc3f7;
+    border-radius: 20px;
+    padding: 28px 36px;
+    text-align: center;
+    box-shadow: 0 0 40px rgba(79,195,247,0.4);
+    animation: popIn 0.3s ease;
+    max-width: 320px;
+    width: 100%;
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.7); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+
+  .overlay-box h2 { font-size: 1.5rem; margin-bottom: 8px; }
+  .overlay-box .result { font-size: 1rem; color: #aac; margin-bottom: 16px; }
+  .overlay-box .final-score {
+    font-size: 2rem; font-weight: bold;
+    margin-bottom: 20px;
+    display: flex; gap: 16px;
+    justify-content: center; align-items: center;
+  }
+
+  /* AI thinking dots */
+  .thinking { display: inline-block; margin-left: 4px; }
+  .thinking span {
+    display: inline-block;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: #4fc3f7;
+    animation: bounce 1s infinite;
+    margin: 0 2px;
+  }
+  .thinking span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
+    40%           { transform: scale(1.2); opacity: 1; }
+  }
+
+  /* Install banner */
+  #install-banner {
+    display: none;
+    position: fixed;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%);
+    background: rgba(79,195,247,0.95);
+    color: #000;
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-size: 0.82rem;
+    font-weight: bold;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    z-index: 200;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+</style>
+</head>
+<body>
+
+<h1>⚫ OTHELLO ⚪</h1>
+<div class="subtitle">REVERSI · 오셀로</div>
+
+<div class="scoreboard">
+  <div class="score-card black" id="card-black">
+    <div class="piece-icon"></div>
+    <div class="label">BLACK</div>
+    <div class="count" id="score-black">2</div>
+  </div>
+  <div class="score-card white" id="card-white">
+    <div class="piece-icon"></div>
+    <div class="label" id="white-label">WHITE · AI</div>
+    <div class="count" id="score-white">2</div>
+  </div>
+</div>
+
+<div class="status-bar" id="status">당신의 차례 ⚫</div>
+
+<div class="board-wrapper">
+  <div id="board"></div>
+</div>
+
+<div class="controls">
+  <button class="btn-new"  onclick="newGame()">🔄 새 게임</button>
+  <button class="btn-hint" onclick="toggleHint()">💡 힌트</button>
+  <button class="btn-mode" onclick="toggleMode()">🤖 <span id="mode-label">AI 대전</span></button>
+</div>
+
+<div class="ai-label" id="ai-label">AI 레벨: 보통 (깊이 4)</div>
+
+<div id="overlay">
+  <div class="overlay-box">
+    <h2 id="overlay-title">게임 종료!</h2>
+    <div class="result" id="overlay-result"></div>
+    <div class="final-score" id="overlay-score"></div>
+    <button class="btn-new" onclick="newGame(); document.getElementById('overlay').classList.remove('show')">🔄 다시하기</button>
+  </div>
+</div>
+
+<div id="install-banner" onclick="installPWA()">📲 홈 화면에 설치하기</div>
+
+<script>
+// ── Constants ──────────────────────────────────────────────
+const EMPTY = 0, BLACK = 1, WHITE = 2;
+const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const WEIGHTS = [
+  [120,-20,20, 5, 5,20,-20,120],
+  [-20,-40,-5,-5,-5,-5,-40,-20],
+  [ 20, -5,15, 3, 3,15, -5, 20],
+  [  5, -5, 3, 3, 3, 3, -5,  5],
+  [  5, -5, 3, 3, 3, 3, -5,  5],
+  [ 20, -5,15, 3, 3,15, -5, 20],
+  [-20,-40,-5,-5,-5,-5,-40,-20],
+  [120,-20,20, 5, 5,20,-20,120]
+];
+
+// ── State ──────────────────────────────────────────────────
+let board = [], current = BLACK, gameOver = false;
+let showHint = true, vsAI = true, aiThinking = false;
+let deferredPrompt = null;
+
+// ── PWA Install ────────────────────────────────────────────
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').style.display = 'block';
+});
+
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').style.display = 'none';
+});
+
+function installPWA() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(() => {
+      deferredPrompt = null;
+      document.getElementById('install-banner').style.display = 'none';
+    });
+  }
+}
+
+// ── Service Worker ─────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// ── Game Init ──────────────────────────────────────────────
+function newGame() {
+  board = Array.from({length:8}, ()=>Array(8).fill(EMPTY));
+  board[3][3] = WHITE; board[4][4] = WHITE;
+  board[3][4] = BLACK; board[4][3] = BLACK;
+  current = BLACK; gameOver = false; aiThinking = false;
+  renderBoard();
+  updateScores();
+  updateStatus();
+}
+
+// ── Render ─────────────────────────────────────────────────
+function renderBoard() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  const hints = showHint ? getValidMoves(current) : [];
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r; cell.dataset.c = c;
+
+      if (hints.some(([hr,hc])=>hr===r&&hc===c)) cell.classList.add('hint');
+
+      if (board[r][c] !== EMPTY) {
+        const piece = document.createElement('div');
+        piece.className = 'piece ' + (board[r][c]===BLACK ? 'black' : 'white');
+        cell.appendChild(piece);
+      }
+
+      cell.addEventListener('click', () => onCellClick(r, c));
+      el.appendChild(cell);
+    }
+  }
+}
+
+// ── Click ──────────────────────────────────────────────────
+function onCellClick(r, c) {
+  if (gameOver || aiThinking) return;
+  if (vsAI && current === WHITE) return;
+  if (!placeStone(r, c, current)) return;
+  switchTurn();
+  if (vsAI && !gameOver && current === WHITE) doAIMove();
+}
+
+// ── Place Stone ────────────────────────────────────────────
+function placeStone(r, c, player) {
+  const flips = getFlips(r, c, player);
+  if (!flips.length) return false;
+
+  board[r][c] = player;
+  renderBoard();
+  const newPiece = getCellEl(r,c)?.querySelector('.piece');
+  if (newPiece) newPiece.classList.add('place');
+
+  flips.forEach(([fr,fc], i) => {
+    setTimeout(() => {
+      board[fr][fc] = player;
+      const el = getCellEl(fr,fc)?.querySelector('.piece');
+      if (el) {
+        el.classList.add('flip');
+        setTimeout(() => { el.className='piece '+(player===BLACK?'black':'white'); }, 175);
+      }
+    }, i * 28);
+  });
+
+  setTimeout(() => updateScores(), flips.length * 28 + 60);
+  return true;
+}
+
+// ── Turn ───────────────────────────────────────────────────
+function switchTurn() {
+  const next = current === BLACK ? WHITE : BLACK;
+  const nextMoves = getValidMoves(next);
+  if (nextMoves.length > 0) {
+    current = next;
+    renderBoard();
+    updateStatus();
+    checkGameOver();
+  } else {
+    const myMoves = getValidMoves(current);
+    if (myMoves.length > 0) {
+      setStatus((next===BLACK?'⚫ 흑':'⚪ 백') + ' 패스!');
+      setTimeout(() => {
+        updateStatus();
+        if (vsAI && !gameOver && current === WHITE) doAIMove();
+      }, 1200);
+    } else {
+      endGame();
+    }
+  }
+}
+
+function checkGameOver() {
+  if (!getValidMoves(BLACK).length && !getValidMoves(WHITE).length) endGame();
+}
+
+// ── AI ─────────────────────────────────────────────────────
+function doAIMove() {
+  aiThinking = true;
+  setStatus('AI 생각중<span class="thinking"><span></span><span></span><span></span></span>');
+  setTimeout(() => {
+    const move = getBestMove(WHITE, 4);
+    aiThinking = false;
+    if (move) placeStone(move[0], move[1], WHITE);
+    switchTurn();
+  }, 380);
+}
+
+function getBestMove(player, depth) {
+  const moves = getValidMoves(player);
+  if (!moves.length) return null;
+  let best = null, bestScore = -Infinity;
+  for (const [r,c] of moves) {
+    const saved = cloneBoard();
+    applyMove(r, c, player, board);
+    const score = minimax(depth-1, player===BLACK?WHITE:BLACK, -Infinity, Infinity, false);
+    board = saved;
+    if (score > bestScore) { bestScore = score; best = [r,c]; }
+  }
+  return best;
+}
+
+function minimax(depth, player, alpha, beta, maximizing) {
+  if (depth === 0) return evalBoard();
+  const moves = getValidMoves(player);
+  if (!moves.length) return evalBoard();
+  let val = maximizing ? -Infinity : Infinity;
+  const opp = player === BLACK ? WHITE : BLACK;
+  for (const [r,c] of moves) {
+    const saved = cloneBoard();
+    applyMove(r, c, player, board);
+    const score = minimax(depth-1, opp, alpha, beta, !maximizing);
+    board = saved;
+    if (maximizing) { val = Math.max(val, score); alpha = Math.max(alpha, val); }
+    else            { val = Math.min(val, score); beta  = Math.min(beta, val);  }
+    if (beta <= alpha) break;
+  }
+  return val;
+}
+
+function evalBoard() {
+  let s = 0;
+  for (let r=0;r<8;r++) for(let c=0;c<8;c++) {
+    if (board[r][c]===WHITE) s += WEIGHTS[r][c];
+    else if (board[r][c]===BLACK) s -= WEIGHTS[r][c];
+  }
+  return s;
+}
+
+// ── Game Logic ─────────────────────────────────────────────
+function getValidMoves(player) {
+  const moves = [];
+  for (let r=0;r<8;r++) for(let c=0;c<8;c++)
+    if (board[r][c]===EMPTY && getFlips(r,c,player).length) moves.push([r,c]);
+  return moves;
+}
+
+function getFlips(r, c, player) {
+  if (board[r][c] !== EMPTY) return [];
+  const opp = player===BLACK ? WHITE : BLACK;
+  const flips = [];
+  for (const [dr,dc] of DIRS) {
+    const line = [];
+    let nr=r+dr, nc=c+dc;
+    while (nr>=0&&nr<8&&nc>=0&&nc<8&&board[nr][nc]===opp) { line.push([nr,nc]); nr+=dr; nc+=dc; }
+    if (line.length && nr>=0&&nr<8&&nc>=0&&nc<8&&board[nr][nc]===player) flips.push(...line);
+  }
+  return flips;
+}
+
+function cloneBoard()           { return board.map(r=>[...r]); }
+function applyMove(r,c,p,b)     { const f=getFlips(r,c,p); b[r][c]=p; for(const[fr,fc] of f) b[fr][fc]=p; }
+
+function countPieces() {
+  let b=0, w=0;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++) { if(board[r][c]===BLACK)b++; else if(board[r][c]===WHITE)w++; }
+  return {b,w};
+}
+
+// ── UI ─────────────────────────────────────────────────────
+function updateScores() {
+  const {b,w} = countPieces();
+  document.getElementById('score-black').textContent = b;
+  document.getElementById('score-white').textContent = w;
+  document.getElementById('card-black').classList.toggle('active', current===BLACK);
+  document.getElementById('card-white').classList.toggle('active', current===WHITE);
+}
+
+function updateStatus() {
+  const who = current===BLACK ? '당신의 차례 ⚫' : (vsAI ? 'AI 차례 ⚪' : '상대 차례 ⚪');
+  setStatus(who);
+  document.getElementById('card-black').classList.toggle('active', current===BLACK);
+  document.getElementById('card-white').classList.toggle('active', current===WHITE);
+}
+
+function setStatus(msg) { document.getElementById('status').innerHTML = msg; }
+function getCellEl(r,c)  { return document.querySelector(`[data-r="${r}"][data-c="${c}"]`); }
+
+function endGame() {
+  gameOver = true;
+  const {b,w} = countPieces();
+  let result = b>w ? (vsAI?'🎉 당신이 이겼습니다!':'⚫ 흑이 이겼습니다!')
+              : w>b ? (vsAI?'😢 AI가 이겼습니다!':'⚪ 백이 이겼습니다!')
+              : '🤝 무승부입니다!';
+  document.getElementById('overlay-result').textContent = result;
+  document.getElementById('overlay-score').innerHTML = `<span style="color:#aaa">⚫ ${b}</span> : <span style="color:#fff">⚪ ${w}</span>`;
+  document.getElementById('overlay').classList.add('show');
+  setStatus('게임 종료!');
+}
+
+function toggleHint() {
+  showHint = !showHint;
+  renderBoard();
+}
+
+function toggleMode() {
+  vsAI = !vsAI;
+  document.getElementById('mode-label').textContent = vsAI ? 'AI 대전' : '2인 대전';
+  document.getElementById('white-label').textContent = vsAI ? 'WHITE · AI' : 'WHITE';
+  document.getElementById('ai-label').style.display = vsAI ? 'block' : 'none';
+  newGame();
+}
+
+// ── Start ──────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
